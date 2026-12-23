@@ -16,7 +16,8 @@
 <meta property="og:site_name" content="Bisojit Store">
 <meta property="og:title" content="Bisojit Store">
 <meta property="og:description" content="Free apps and games by Bisojit.">
-<meta property="og:image" content="https://lotacti.vercel.app/og-image.png">
+<meta property="og:url" content="https://bisojitstore.vercel.app/">
+<meta property="og:image" content="https://bisojitstore.vercel.app/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -248,7 +249,8 @@ main{display:block}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script type="module">
 const ORANGE='#e8710a';
-const SITE='https://lotacti.vercel.app';
+// NEW official domain (no trailing slash)
+const SITE='https://bisojitstore.vercel.app';
 // যোগাযোগের আসল তথ্য এখানে দিন
 const CONTACT={email:'',github:'',telegram:''};
 
@@ -342,8 +344,10 @@ async function load(){
   show();
 }
 
-const path=a=>'/'+encodeURIComponent(a.id);
-const href=a=>location.protocol=='file:'?'#app-'+encodeURIComponent(a.id):path(a);
+/* ---------- App NAME based URLs (never the Firestore document id) ---------- */
+const path=a=>'/'+encodeURIComponent(a.n);
+const href=a=>location.protocol=='file:'?'#app-'+encodeURIComponent(a.n):path(a);
+
 const img=(src,alt='')=>src?`<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">`:'';
 const ic=(a,x='')=>`<span class="ic ${x}" style="--c:${ORANGE}">${esc(a.l)}${img(a.logo,a.n?a.n+' logo':'')}</span>`;
 const meta=a=>[a.v&&'v'+a.v,a.s].filter(Boolean).map(esc).join(' - ');
@@ -474,6 +478,8 @@ const P={
       </section>
     </div>`,
 
+  loading:()=>`<div class="w"><div class="home grid" style="margin-top:24px">${skeleton}</div></div>`,
+
   missing:()=>`<div class="w mid"><div class="grid">${status('This app was not found.')}</div><div class="row"><a class="btn" href="#apps">Browse apps</a></div></div>`,
 
   about:()=>`
@@ -528,16 +534,25 @@ const I={
   contact:'M3 5h18v14H3zM3 6l9 7 9-7'
 };
 
-// URL থেকে বর্তমান পেজ বের করা: /AppID, #app-AppID অথবা #home
+/* ---------- Routing: /AppName  (also #app-AppName for file://) ---------- */
 function route(){
   const h=location.hash.slice(1);
   const dec=s=>{try{return decodeURIComponent(s)}catch{return s}};
   if(h.startsWith('app-'))return{p:'app',id:dec(h.slice(4))};
   if(h)return{p:['home','apps','about','contact'].includes(h)?h:'home'};
-  const s=location.protocol=='file:'?'':dec(location.pathname.replace(/^\/|\/$/g,''));
+  const s=location.protocol=='file:'?'':dec(location.pathname.replace(/^\/+|\/+$/g,''));
   return s&&s!='index.html'?{p:'app',id:s}:{p:'home'};
 }
-const current=()=>{const r=route();return r.p=='app'?A.find(a=>a.id==r.id):null};
+// App Name দিয়ে ম্যাচ করা হয় (Firestore document id দিয়ে নয়)
+function current(){
+  const r=route();
+  if(r.p!='app')return null;
+  const id=String(r.id||'').trim();
+  if(!id)return null;
+  return A.find(a=>a.n===id)
+      ||A.find(a=>a.n.toLowerCase()===id.toLowerCase())
+      ||null;
+}
 
 function toast(m){
   const t=$('toast');
@@ -548,7 +563,7 @@ function toast(m){
 }
 async function copyLink(){
   const a=current();if(!a)return;
-  const u=SITE+path(a);
+  const u=SITE+path(a);            // https://bisojitstore.vercel.app/AppName
   let ok=true;
   try{await navigator.clipboard.writeText(u)}
   catch{
@@ -558,13 +573,45 @@ async function copyLink(){
   }
   toast(ok?'Link copied':u);
 }
+/* Share: actual app logo file + app name + app URL (no description) */
 async function shareApp(){
   const a=current();if(!a)return;
-  if(navigator.share){
-    try{await navigator.share({title:a.n,text:a.d?a.n+': '+a.d:a.n,url:SITE+path(a)});return}
-    catch(e){if(e.name=='AbortError')return}
+  const u=SITE+path(a);
+  const body=a.n+'\n'+u;
+
+  // 1) Logo image file sharing (Web Share API level 2)
+  if(a.logo&&navigator.share){
+    try{
+      const res=await fetch(a.logo,{mode:'cors',cache:'no-store'});
+      if(res.ok){
+        const blob=await res.blob();
+        if(blob.size){
+          const type=(blob.type||'image/png').split(';')[0].trim()||'image/png';
+          const ext=(type.split('/')[1]||'png').replace('svg+xml','svg').replace('jpeg','jpg').replace('+xml','');
+          const safe=(a.n||'logo').replace(/[\\/:*?"<>|]/g,'_');
+          const file=new File([blob],safe+'.'+ext,{type});
+          let can=false;
+          try{can=!!(navigator.canShare&&navigator.canShare({files:[file]}))}catch{can=false}
+          if(can){
+            await navigator.share({files:[file],title:a.n,text:body});
+            return;
+          }
+        }
+      }
+    }catch(e){
+      if(e&&e.name=='AbortError')return;   // user cancelled
+      // CORS / network / unsupported -> text fallback
+    }
   }
-  copyLink();
+
+  // 2) Text fallback: app name + app URL
+  if(navigator.share){
+    try{await navigator.share({title:a.n,text:body,url:u});return}
+    catch(e){if(e&&e.name=='AbortError')return}
+  }
+
+  // 3) Last resort: copy link
+  await copyLink();
 }
 function openPlay(){
   const a=current();
@@ -588,7 +635,8 @@ function qr(a){
   const c=$('qr'),g=c.getContext('2d');
   if(!window.qrcode){g.fillText('QR unavailable',35,75);return}
   const q=window.qrcode(0,'M');
-  q.addData(SITE+path(a));q.make();
+  q.addData(SITE+path(a));          // App Name based URL only
+  q.make();
   const n=q.getModuleCount(),cell=Math.floor(290/(n+4));
   c.width=c.height=290;c.style.width=c.style.height='145px';
   const off=Math.floor((290-n*cell)/2);
@@ -601,7 +649,7 @@ let last='';
 
 function show(){
   const r=route(),a=current();
-  const p=r.p=='app'?(a?'app':'missing'):r.p;
+  const p=r.p=='app'?(a?'app':(state=='loading'?'loading':'missing')):r.p;
   const key=r.p+(r.id||'');
   const moved=key!=last;
   if(moved&&r.p=='apps'){kind='All';query=''}
@@ -708,4 +756,4 @@ addEventListener('online',()=>{if(state=='error')load()});
 load();
 </script>
 </body>
-</html>
+</html></html>
