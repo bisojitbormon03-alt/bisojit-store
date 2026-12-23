@@ -251,7 +251,7 @@ const ORANGE='#e8710a';
 // NEW official domain (no trailing slash)
 const SITE='https://bisojitstore.vercel.app';
 // যোগাযোগের আসল তথ্য এখানে দিন
-const CONTACT={email:'',github:'',telegram:''};
+const CONTACT={email:'bisojitstore@gmail.com',telegram:'https://t.me/bisojitstore'};
 
 const firebaseConfig={
   apiKey:"AIzaSyDX4L1S3pZtFAoY28HDhCwv8Jp0BMrddb4",
@@ -505,9 +505,8 @@ const P={
         <p>Questions, feedback or ideas? Send me a message.</p>
         <h3 style="margin-top:40px">Or reach me directly</h3>
         ${[
-          ['E','Email','Write to me by email','email'],
-          ['G','GitHub','See my code and projects','github'],
-          ['T','Telegram','Chat with me on Telegram','telegram']
+          ['E','Email','bisojitstore@gmail.com','email'],
+          ['T','Telegram','https://t.me/bisojitstore','telegram']
         ].map(([l,n,d,key])=>`
           <div class="box item" data-contact="${key}" role="button" tabindex="0" style="cursor:pointer">
             ${ic({l})}
