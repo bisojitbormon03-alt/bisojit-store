@@ -143,7 +143,6 @@ main{display:block}
 .back{display:inline-block;font-size:22px;margin-top:8px}
 .bot a{line-height:1.8;border:0;-webkit-tap-highlight-color:transparent}
 .hero br{display:none}
-.by{display:block}
 .con form h2{display:none}
 .chip .by{display:inline!important}
 .wide{display:none}
@@ -573,44 +572,23 @@ async function copyLink(){
   }
   toast(ok?'Link copied':u);
 }
-/* Share: actual app logo file + app name + app URL (no description) */
+/* Share: only app name + app URL. No logo/image file is shared. */
 async function shareApp(){
   const a=current();if(!a)return;
   const u=SITE+path(a);
   const body=a.n+'\n'+u;
 
-  // 1) Logo image file sharing (Web Share API level 2)
-  if(a.logo&&navigator.share){
+  // Share only the app name and its unique app URL.
+  if(navigator.share){
     try{
-      const res=await fetch(a.logo,{mode:'cors',cache:'no-store'});
-      if(res.ok){
-        const blob=await res.blob();
-        if(blob.size){
-          const type=(blob.type||'image/png').split(';')[0].trim()||'image/png';
-          const ext=(type.split('/')[1]||'png').replace('svg+xml','svg').replace('jpeg','jpg').replace('+xml','');
-          const safe=(a.n||'logo').replace(/[\\/:*?"<>|]/g,'_');
-          const file=new File([blob],safe+'.'+ext,{type});
-          let can=false;
-          try{can=!!(navigator.canShare&&navigator.canShare({files:[file]}))}catch{can=false}
-          if(can){
-            await navigator.share({files:[file],title:a.n,text:body});
-            return;
-          }
-        }
-      }
+      await navigator.share({title:a.n,text:body});
+      return;
     }catch(e){
-      if(e&&e.name=='AbortError')return;   // user cancelled
-      // CORS / network / unsupported -> text fallback
+      if(e&&e.name=='AbortError')return;
+      // If sharing is unavailable or fails, copy the app link.
     }
   }
 
-  // 2) Text fallback: app name + app URL
-  if(navigator.share){
-    try{await navigator.share({title:a.n,text:body,url:u});return}
-    catch(e){if(e&&e.name=='AbortError')return}
-  }
-
-  // 3) Last resort: copy link
   await copyLink();
 }
 function openPlay(){
@@ -756,4 +734,4 @@ addEventListener('online',()=>{if(state=='error')load()});
 load();
 </script>
 </body>
-</html></html>
+</html>
